@@ -4,7 +4,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -12,6 +11,108 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: 9.9.4
+      - name: Create the mod files
+        run: |
+          mkdir -p src/main/resources/assets/noenderchest/lang src/client/java/com/example/noenderchest
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  maven { url = 'https://maven.fabricmc.net/' }
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          rootProject.name = 'noenderchest'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'net.fabricmc.fabric-loom-remap' version '1.20-SNAPSHOT'
+          }
+          version = '1.0.0'
+          loom {
+              splitEnvironmentSourceSets()
+              mods {
+                  "noenderchest" {
+                      sourceSet sourceSets.main
+                      sourceSet sourceSets.client
+                  }
+              }
+          }
+          dependencies {
+              minecraft 'com.mojang:minecraft:1.21.11'
+              mappings loom.officialMojangMappings()
+              modImplementation 'net.fabricmc:fabric-loader:0.20.1'
+              modImplementation 'net.fabricmc.fabric-api:fabric-api:0.141.7+1.21.11'
+          }
+          tasks.withType(JavaCompile).configureEach {
+              options.release = 21
+          }
+          EOF
+
+          cat > src/main/resources/fabric.mod.json <<'EOF'
+          {
+            "schemaVersion": 1,
+            "id": "noenderchest",
+            "version": "1.0.0",
+            "name": "No Ender Chest",
+            "environment": "client",
+            "entrypoints": { "client": ["com.example.noenderchest.NoEnderChest"] },
+            "depends": { "minecraft": "~1.21.11", "fabric-api": "*" }
+          }
+          EOF
+
+          cat > src/main/resources/assets/noenderchest/lang/en_us.json <<'EOF'
+          { "key.noenderchest.toggle": "Lock/unlock ender chests" }
+          EOF
+
+          cat > src/client/java/com/example/noenderchest/NoEnderChest.java <<'EOF'
+          package com.example.noenderchest;
+
+          import com.mojang.blaze3d.platform.InputConstants;
+          import net.fabricmc.api.ClientModInitializer;
+          import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+          import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+          import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+          import net.minecraft.client.KeyMapping;
+          import net.minecraft.network.chat.Component;
+          import net.minecraft.world.InteractionResult;
+          import net.minecraft.world.level.block.Blocks;
+          import org.lwjgl.glfw.GLFW;
+
+          public class NoEnderChest implements ClientModInitializer {
+              private boolean locked = true;
+
+              @Override
+              public void onInitializeClient() {
+                  KeyMapping toggle = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                          "key.noenderchest.toggle", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_J, KeyMapping.Category.MISC));
+
+                  ClientTickEvents.END_CLIENT_TICK.register(client -> {
+                      while (toggle.consumeClick()) {
+                          locked = !locked;
+                          if (client.player != null) {
+                              client.player.displayClientMessage(
+                                      Component.literal(locked ? "Ender chests locked" : "Ender chests unlocked"), true);
+                          }
+                      }
+                  });
+
+                  UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+                      if (!locked || !level.isClientSide() || !level.getBlockState(hit.getBlockPos()).is(Blocks.ENDER_CHEST)) {
+                          return InteractionResult.PASS;
+                      }
+                      boolean holding = !player.getMainHandItem().isEmpty() || !player.getOffhandItem().isEmpty();
+                      if (player.isSecondaryUseActive() && holding) {
+                          return InteractionResult.PASS;
+                      }
+                      player.displayClientMessage(Component.literal("Ender chest locked"), true);
+                      return InteractionResult.FAIL;
+                  });
+              }
+          }
+          EOF
       - run: gradle build
       - uses: actions/upload-artifact@v6
         with:
