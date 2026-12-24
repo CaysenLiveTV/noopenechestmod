@@ -28,4 +28,54 @@ jobs:
 
           cat > build.gradle <<'EOF'
           plugins {
-              id 'net.fabricmc.fabric-loom-rema
+              id 'net.fabricmc.fabric-loom-remap' version '1.20-SNAPSHOT'
+          }
+          version = '1.0.0'
+          loom {
+              splitEnvironmentSourceSets()
+              mods {
+                  "noenderchest" {
+                      sourceSet sourceSets.main
+                      sourceSet sourceSets.client
+                  }
+              }
+          }
+          dependencies {
+              minecraft 'com.mojang:minecraft:1.21.11'
+              mappings loom.officialMojangMappings()
+              modImplementation 'net.fabricmc:fabric-loader:0.20.1'
+              modImplementation 'net.fabricmc.fabric-api:fabric-api:0.141.7+1.21.11'
+          }
+          tasks.withType(JavaCompile).configureEach {
+              options.release = 21
+          }
+          EOF
+
+          cat > src/main/resources/fabric.mod.json <<'EOF'
+          {
+            "schemaVersion": 1,
+            "id": "noenderchest",
+            "version": "1.0.0",
+            "name": "No Ender Chest",
+            "environment": "client",
+            "entrypoints": { "client": ["com.example.noenderchest.NoEnderChest"] },
+            "depends": { "minecraft": "~1.21.11", "fabric-api": "*" }
+          }
+          EOF
+
+          cat > src/main/resources/assets/noenderchest/lang/en_us.json <<'EOF'
+          { "key.noenderchest.toggle": "Lock/unlock ender chests" }
+          EOF
+
+          cat > src/client/java/com/example/noenderchest/NoEnderChest.java <<'EOF'
+          package com.example.noenderchest;
+
+          import com.mojang.blaze3d.platform.InputConstants;
+          import net.fabricmc.api.ClientModInitializer;
+          import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+          import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+          import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+          import net.minecraft.client.KeyMapping;
+          import net.minecraft.network.chat.Component;
+          import net.minecraft.world.InteractionResult;
+          import
